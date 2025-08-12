@@ -1,23 +1,19 @@
 // src/App.jsx
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import Signup from "./pages/Signup";
-import Login from "./pages/Login";
-import ForgotPassword from "./pages/ForgotPassword";
-import ChangePassword from "./pages/ChangePassword";
-import ResetPass from "./pages/resetPassword";
+import { Routes, Route, Navigate } from "react-router-dom";
+import Login from "./pages/login.jsx";     // NOTE: match filename case
+import Register from "./pages/Register.jsx";
+import Forgot from "./pages/Forgot.jsx";
+import Verify from "./pages/Verify.jsx";
 
-function App() {
+export default function App() {
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/signup" element={<Signup />} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/forgot-password" element={<ForgotPassword />} />
-        <Route path="/change-password/:userId" element={<ChangePassword />} />
-        <Route path="/auth/resetPassword/:token" element={<ResetPass />} />
-      </Routes>
-    </BrowserRouter>
+    <Routes>
+      <Route path="/" element={<Navigate to="/login" replace />} />
+      <Route path="/login" element={<Login />} />
+      <Route path="/register" element={<Register />} />
+      <Route path="/forgot" element={<Forgot />} />
+      <Route path="/verify" element={<Verify />} />
+      <Route path="*" element={<div className="p-6">Not Found</div>} />
+    </Routes>
   );
 }
-
-export default App;

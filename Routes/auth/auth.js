@@ -8,37 +8,47 @@ import { checkUserExist, hashPassword, isValidGmail } from '../../controllers/au
 import jwt from "jsonwebtoken";
 import bcrypt from 'bcrypt';
 import { sendVerificationEmail } from '../../controllers/auth/emailSendController.js';
+import Tempuser from '../../DB/Model/tempUser.js';
 
 const route=express.Router();
 dotenv.config();
 
 
-route.post("/signup",  async (req, res,next) => {
+route.post("/signup",  async (req, res) => {
      console.log("🔵 signup route hit!");
     const user = req.body;
     console.log(user);
-    const { email, password ,username} = user;
+    const { email, password ,name} = user;
+    const username=name;
     // console.log(user);
     if (!isValidGmail(email)) return res.status(400).json({ message: "Please enter a valid Gmail address" });
-    const isExists=await checkUserExist(email);
-    console.log(isExists);
-    if (isExists) {
-        return res.status(409).json({ message: "User already exists" });
-    }
+    // const isExists=await checkUserExist(email);
+    // const isUsername=await User.findOne({username:username}).catch((e)=>console.log(e));
+    // console.log(isExists || isUsername);
+    // if (isExists) {
+    //     return res.status(409).json({ message: "User already exists" });
+    // }
+     const isExists=await Tempuser.findOne({email:email});
+     const isUsername=await Tempuser.findOne({username:name});
+     if(isExists) return res.status(400).json({message:"Ur already exist so please login it"});
+     if(isUsername) return res.status(400).json({message:"this is username is already taken"});
+
 
     const hashedPassword=await hashPassword(password);
     try {
-         const isUserCreated=await User.create({
-        email:email,
-        password:hashedPassword,
-        username:username,
+    //      const isUserCreated=await User.create({
+    //     email:email,
+    //     password:hashedPassword,
+    //     username:username,
         
-    })
-    if (!isUserCreated) {
-        console.log("something went wrong");
-    }
-        return res.status(200).json({message:"ur account successfully was added"});
-    //   console.log("this is from isUserCreated",isUserCreated);
+    // })
+      const isTempCreated=await Tempuser.create({
+            email:email,
+            password:hashedPassword,
+            username:name
+        })
+        // return res.status(200).json({message:"ur account successfully was added"});
+        console.log("this is from isUserCreated",isTempCreated);
     } catch (error) {
         console.log("got error when insterting new user:",error);
         if (error.code === 11000) {
@@ -47,21 +57,22 @@ route.post("/signup",  async (req, res,next) => {
         
     }
    
-    const token = jwt.sign({ email }, process.env.JWT_SECRET, { expiresIn: "1h" });
+    const token = jwt.sign({ email }, process.env.JWT_SECRET, { expiresIn: "10m" });
 
-//   try {
-//     // await sendVerificationEmail(gmail, token);
-//     res.status(200).json({ message: "Verification email sent!" });
-//   } catch (err) {
-//     console.log(err);
-//     res.status(500).json({ message: "Failed to send email" });
-//   }
+  try {
+    await sendVerificationEmail(email, token);
+    res.status(200).json({ message: "Verification email sent!" });
+  } catch (err) {
+    console.log(err);
+    res.status(500).json({ message: "Failed to send email" });
+  }
 })
 
 
 
-route.post("/login",asyncHandler( async (req, res,next) => {
+route.post("/login",asyncHandler( async (req, res) => {
     console.log(req.body);
+    // console.log("Hellow");
     const { email, password } = req.body;
     console.log("User credentials:", email, password);
    
@@ -166,5 +177,88 @@ route.post("/resetPassword/:token",asyncHandler(async (req,res)=>{
       }
 
 }));
+
+// route.post("/verify:token",async (req,res)=>{
+//       const token=req.params.token;
+//       console.log(token);
+//       if (!token) {
+//         return res.status(400).json({message:"token is not available"});
+//       }
+//       const isvalidUser=jwt.verify(token,process.env.JWT_SECRET);
+//       console.log(isvalidUser);
+//       if (!isvalidUser) {
+//         console.log("something went wrong or u exceeded ur token limits");
+//         return res.status(400).json({message:"token is expired"});
+//       }
+//       const {email}=isvalidUser;
+//       try {
+//          const user=await Tempuser.findOne({email});
+//          if (!user) {
+//             return res.status(201).json({message:"please try again something went wrong"});
+//          }
+//             const successcreated=await User.create(user);
+//             console.log(successcreated);
+//             return res.status(200).json({message:"User is successfully created"});
+            
+//       } catch (err) {
+//            console.log(err);
+//            return res.status(400).json({message:"some thing went wrong ",error:err});
+//       }
+
+// })
+
+route.get('/verify/:token', async (req, res) => {
+  const token = req.params.token?.trim();
+  if (!token) return res.status(400).json({ ok: false, message: 'Missing token' });
+
+  let payload;
+  try {
+    payload = jwt.verify(token, process.env.JWT_SECRET);
+  } catch (e) {
+    return res.status(400).json({ ok: false, message: 'Token invalid or expired' });
+  }
+
+  const { email } = payload;
+  try {
+    // grab pending user (lean = plain object, faster)
+    const pending = await Tempuser.findOne({ email }).lean();
+    if (!pending) {
+      // Might have been TTL-deleted or already consumed
+      return res.status(410).json({ ok: false, message: 'Pending user not found (expired or already verified)' });
+    }
+
+    // create-if-absent in final users (idempotent)
+    const toInsert = {
+      username: pending.username,
+      email: pending.email,
+      password: pending.password,       // already hashed (assumption)
+      emailVerifiedAt: new Date(),
+      createdAt: new Date(),
+    };
+
+    const result = await User.updateOne(
+      { email: pending.email },
+      { $setOnInsert: toInsert },
+      { upsert: true }
+    );
+
+    // remove temp (don’t block on it)
+    Tempuser.deleteOne({ _id: pending._id }).catch(() => {});
+
+    // optional: set a login/session cookie here, then frontend can go straight to onboarding
+    // res.cookie('sid', sessionId, { httpOnly: true, sameSite: 'lax', secure: false });
+
+    return res.status(200).json({
+      ok: true,
+      message: result.upsertedCount ? 'User created' : 'User already verified',
+      onboarding: true,
+    });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ ok: false, message: 'Server error', error: String(err) });
+  }
+});
+
+
 
 export default route;

@@ -8,7 +8,11 @@ import Main from './DB/index.js';
 import cors from 'cors';
 const secreatKey = "smit89899adh";
 const app = express();
-app.use(cors());
+app.use(cors({
+    origin:"http://localhost:5173",
+     credentials: true 
+}));
+
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 await Main(); 
