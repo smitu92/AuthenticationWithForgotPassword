@@ -9,6 +9,8 @@ import jwt from "jsonwebtoken";
 import bcrypt from 'bcrypt';
 import { sendVerificationEmail } from '../../controllers/auth/emailSendController.js';
 import Tempuser from '../../DB/Model/tempUser.js';
+import { verifyRefresh, signAccessToken, signRefreshToken, newRefreshJti, refreshCookieOptions } from '../../utils/jwt.js';
+import { requireSessionOrJwt } from '../../middleware/varifyJwt.js';
 
 const route=express.Router();
 dotenv.config();
@@ -69,46 +71,77 @@ route.post("/signup",  async (req, res) => {
 })
 
 
+route.post('/login', async (req, res) => {
+  console.log("hellow this is apna changa buddy login");
+  const { email, password } = req.body;
+  const user = await User.findOne({ email });
+  if (!user) return res.status(401).json({ ok:false, message:'Invalid credentials' });
 
-route.post("/login",asyncHandler( async (req, res) => {
-    console.log(req.body);
-    // console.log("Hellow");
-    const { email, password } = req.body;
-    console.log("User credentials:", email, password);
-   
-    const isUserExist = await checkUserExist(email);
-    
-    if (!isUserExist) {
-        return res.status(401).json({
-            message: "User does not exist. Please sign up.",
-            status: 401
-        });
+  const ok = bcrypt.compare(password, user.password);
+  if (!ok) return res.status(401).json({ ok:false, message:'Invalid credentials' });
+    // This handles older user documents created before the schema change.
+    if (!user.authProvider) {
+      user.authProvider = 'local';
     }
 
-
-    try {
-       const isValidPass=await bcrypt.compare(password,isUserExist.password)
-        if (isValidPass) {
-        const token = jwt.sign({ email }, process.env.JWT_SECRET, { expiresIn: "1h" });
-        console.log("Generated token:", token);
-        res.status(200).json({
-            message: "Login successful",
-            status: 200,
-            token: token
-        }) }
-        else{
-                res.status(401).json({message:"Password is wrong , please try again or go with available options"});
-        }
-    } catch (error) {
-        console.error("JWT sign error:", error);
-        res.status(500).json({
-            message: "Internal server error",
-            status: 500
-        });
+    // Now, let's also ensure a user with an OAuth account can't log in here.
+    if (user.authProvider !== 'local') {
+      return res.status(401).json({ ok: false, message: 'Please login with your GitHub account' });
     }
-}));
+  const jti = newRefreshJti();
+  user.currentRefreshTokenId = jti;
+  const u=await user.save();
+  console.log(u);
+  const refresh = signRefreshToken(user._id, jti);
+  res.clearCookie('rt', { path: '/' });
+  res.clearCookie('rt', { path: '/auth/refresh' });
+  res.cookie('rt', refresh, refreshCookieOptions);
+  const access = signAccessToken(user);
+  return res.json({ ok:true, accessToken: access });
+});
 
 
+route.post('/refresh', async (req, res) => {
+  const token = req.cookies?.rt;
+  // console.log(token);
+  if (!token) return res.status(401).json({ ok:false, message:'No refresh token' });
+
+  let payload;
+  try {
+    payload = verifyRefresh(token);
+  // console.log("hello this is baby refresh 2")
+  } catch(e) {
+    console.log(e);
+    return res.status(401).json({ ok:false, message:'Invalid refresh' });
+  }
+
+  const user = await User.findById(payload.sub);
+  // console.log("user from refresh before setting currentRefreshTokenId",user);
+
+  if (!user) return res.status(401).json({ ok:false, message:'User not found' });
+
+  // check jti matches the latest one (rotation)
+  if (user.currentRefreshTokenId !== payload.jti) {
+    console.log(payload.jti);
+    console.log(user.currentRefreshTokenId,"\n");
+    return res.status(401).json({ ok:false, message:'Stale refresh token' });
+  }
+
+  // rotate jti
+  const newJti = newRefreshJti();
+  user.currentRefreshTokenId = newJti;
+  const l=await user.save();
+  // console.log("user from refresh after setting currentRefreshTokenId",l);
+  // console.log("hello this is baby refresh")
+  const newRefresh = signRefreshToken(user._id, newJti);
+  res.clearCookie('rt', { path: '/' });
+  res.clearCookie('rt', { path: '/auth/refresh' });
+  res.cookie('rt', newRefresh, refreshCookieOptions);
+
+  const access = signAccessToken(user);
+  // console.log("access:",access);
+  return res.json({ ok:true, accessToken: access });
+});
 
 route.post("/forgotPass",asyncHandler(async (req,res)=>{
             const {email}=req.body;
@@ -178,87 +211,74 @@ route.post("/resetPassword/:token",asyncHandler(async (req,res)=>{
 
 }));
 
-// route.post("/verify:token",async (req,res)=>{
-//       const token=req.params.token;
-//       console.log(token);
-//       if (!token) {
-//         return res.status(400).json({message:"token is not available"});
-//       }
-//       const isvalidUser=jwt.verify(token,process.env.JWT_SECRET);
-//       console.log(isvalidUser);
-//       if (!isvalidUser) {
-//         console.log("something went wrong or u exceeded ur token limits");
-//         return res.status(400).json({message:"token is expired"});
-//       }
-//       const {email}=isvalidUser;
-//       try {
-//          const user=await Tempuser.findOne({email});
-//          if (!user) {
-//             return res.status(201).json({message:"please try again something went wrong"});
-//          }
-//             const successcreated=await User.create(user);
-//             console.log(successcreated);
-//             return res.status(200).json({message:"User is successfully created"});
-            
-//       } catch (err) {
-//            console.log(err);
-//            return res.status(400).json({message:"some thing went wrong ",error:err});
-//       }
 
-// })
+route.get('/verify/', async (req, res) => {
+  // http://localhost:2000/auth/verify?token=${encodeURIComponent(token)}
+  // const token = req.params.token?.trim();
+   const token = req.query.token?.trim();
 
-route.get('/verify/:token', async (req, res) => {
-  const token = req.params.token?.trim();
-  if (!token) return res.status(400).json({ ok: false, message: 'Missing token' });
+  if (!token) return res.status(400).json({ ok:false, message:'Missing token' });
 
   let payload;
   try {
-    payload = jwt.verify(token, process.env.JWT_SECRET);
-  } catch (e) {
-    return res.status(400).json({ ok: false, message: 'Token invalid or expired' });
+    payload = jwt.verify(token, process.env.JWT_SECRET); // <-- your email-verify secret
+  } catch {
+    return res.status(400).json({ ok:false, message:'Token invalid/expired' });
   }
 
   const { email } = payload;
-  try {
-    // grab pending user (lean = plain object, faster)
-    const pending = await Tempuser.findOne({ email }).lean();
-    if (!pending) {
-      // Might have been TTL-deleted or already consumed
-      return res.status(410).json({ ok: false, message: 'Pending user not found (expired or already verified)' });
-    }
 
-    // create-if-absent in final users (idempotent)
-    const toInsert = {
-      username: pending.username,
-      email: pending.email,
-      password: pending.password,       // already hashed (assumption)
-      emailVerifiedAt: new Date(),
-      createdAt: new Date(),
-    };
+  // find pending
+  const pending = await Tempuser.findOne({ email }).lean();
+  if (!pending) return res.status(410).json({ ok:false, message:'Expired or already verified' });
 
-    const result = await User.updateOne(
-      { email: pending.email },
-      { $setOnInsert: toInsert },
-      { upsert: true }
-    );
+  // upsert into users (idempotent)
+  const up = await User.updateOne(
+    { email: pending.email },
+    {
+      $setOnInsert: {
+        email: pending.email,
+        username: pending.username,
+        password: pending.password, // already hashed
+        emailVerifiedAt: new Date(),
+        createdAt: new Date(),
+      }
+    },
+    { upsert: true }
+  );
 
-    // remove temp (don’t block on it)
-    Tempuser.deleteOne({ _id: pending._id }).catch(() => {});
+  // fetch user (either newly inserted or existing)
+  const user = await User.findOne({ email: pending.email });
 
-    // optional: set a login/session cookie here, then frontend can go straight to onboarding
-    // res.cookie('sid', sessionId, { httpOnly: true, sameSite: 'lax', secure: false });
+  // rotate refresh jti + set cookie
+  const jti = newRefreshJti();
+  user.currentRefreshTokenId = jti;
+  const r=await user.save();
+  const refresh = signRefreshToken(user._id, jti);
+  res.cookie('rt', refresh, refreshCookieOptions);
 
-    return res.status(200).json({
-      ok: true,
-      message: result.upsertedCount ? 'User created' : 'User already verified',
-      onboarding: true,
-    });
-  } catch (err) {
-    console.error(err);
-    return res.status(500).json({ ok: false, message: 'Server error', error: String(err) });
-  }
+  // short-lived access token in response body
+  const access = signAccessToken(user);
+
+  // best-effort cleanup
+  Tempuser.deleteOne({ _id: pending._id }).catch(()=>{});
+
+  return res.json({ ok:true, accessToken: access, onboarding: true });
 });
 
+// routes/auth.logout.js
+route.post('/logout',requireSessionOrJwt, async (req, res) => {
+  const userId=req.userId;
+
+  try {
+    // if authenticated, clear currentRefreshTokenId (optional)
+    // or look up by cookie payload like in /refresh
+      const user=await User.findById(userId);
+      user.currentRefreshTokenId=null;
+  } catch {}
+  res.clearCookie('rt', { path: '/' });
+  return res.json({ ok:true });
+});
 
 
 export default route;

@@ -19,7 +19,7 @@ import { required } from "zod/mini";
      createdAt: {
         type: Date,
         default: Date.now,
-        expires: 600
+        expires: 120
     }
  }
 

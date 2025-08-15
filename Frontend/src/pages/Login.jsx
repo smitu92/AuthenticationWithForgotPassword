@@ -2,10 +2,25 @@ import { useEffect, useState } from 'react'
 import { Button } from '../components/Button'
 import { Input } from '../components/Input'
 import useAuth from '../store/useAuth.js'
+import { useNavigate } from 'react-router-dom'
+
 
 export default function Login(){
   const { login, socialLogin, completeSocialLogin, loading, error } = useAuth()
-  const [formError, setFormError] = useState(null)
+  const [formError, setFormError] = useState(null);
+   const nav= useNavigate();
+  //    const [path, navigate] = useNavigate();
+
+  // // --- THIS IS THE KEY PART ---
+  // // Use a useEffect hook to listen for changes in `isAuthed`
+  // // and trigger the navigation from the component.
+  // useEffect(() => {
+  //   if (!isAuthed) {
+  //     console.log('User is no longer authenticated. Redirecting...');
+  //     navigate('/login');
+  //   }
+  // }, [isAuthed, navigate]); // The effect re-runs whenever isAuthed changes
+
 
   // handle OAuth callback: /login?token=...&name=...&email=...
   useEffect(()=>{
@@ -27,7 +42,8 @@ export default function Login(){
     const password = f.get('password')?.trim()
     if (!email || !password) { setFormError('Email and password are required'); return }
     try {
-      await login({ email, password })
+      await login({ email, password });
+      nav("/profile");
     } catch (e) {
          console.log(e);
     }
@@ -74,6 +90,7 @@ export default function Login(){
             <Button type="button" variant="secondary" disabled={loading} onClick={()=>socialLogin('google')}>Google</Button>
             <Button type="button" variant="secondary" disabled={loading} onClick={()=>socialLogin('discord')}>Discord</Button>
             <Button type="button" variant="secondary" disabled={loading} onClick={()=>socialLogin('facebook')}>Facebook</Button>
+            <Button type="button" variant="secondary" disabled={loading} onClick={()=>socialLogin('github')}>Github</Button>
           </div>
         </form>
       </div>

@@ -15,7 +15,7 @@ route.get("/verify-email", async (req, res) => {
     // console.log("email:",email);
     const user=await User.findOne({email});
     // console.log("User",user);
-    res.status(200).redirect(`http://localhost:5173/auth/resetPassword/${token}`);
+    res.status(200).redirect(`http://localhost:5173/auth/verify?token=${token}`);
   } catch (err) {
     console.log(err);
     res.status(400).send("Invalid or expired token");

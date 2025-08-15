@@ -1,21 +1,23 @@
 import { create } from 'zustand'
+import { clearAccessToken, request, setAccessToken } from '../libs/api'
 
-async function request(path, { method='GET', body, token } = {}) {
-  const res = await fetch((import.meta.env.VITE_API_URL || 'http://localhost:2000') + path, {
-    method,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    credentials: 'include',
-    body: body ? JSON.stringify(body) : undefined,
-  })
-  const data = await res.json().catch(()=> ({}))
-  if (!res.ok) {
-    throw new Error(data?.message || `HTTP ${res.status}`)
-  }
-  return data
-}
+
+// async function request(path, { method='GET', body, token } = {}) {
+//   const res = await fetch((import.meta.env.VITE_API_URL || 'http://localhost:2000') + path, {
+//     method,
+//     headers: {
+//       'Content-Type': 'application/json',
+//       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+//     },
+//     credentials: 'include',
+//     body: body ? JSON.stringify(body) : undefined,
+//   })
+//   const data = await res.json().catch(()=> ({}))
+//   if (!res.ok) {
+//     throw new Error(data?.message || `HTTP ${res.status}`)
+//   }
+//   return data
+// }
 
 const useAuth = create((set, get) => ({
   isAuthed: false,
@@ -28,11 +30,15 @@ const useAuth = create((set, get) => ({
     set({ loading: true, error: null })
     try {
       const data = await request('/auth/login', { method:'POST', body:{ email, password } })
-      set({ isAuthed: true, user: data.user, token: data.token, loading: false })
+      set({ isAuthed: true, user: data.user, token: data.accessToken, loading: false })
+      console.log(data.accessToken);
+      setAccessToken(data.accessToken);
+      // console.log(data.accessToken);
     } catch (e) {
       set({ error: e.message, loading: false })
       throw e
     }
+
   },
 
   async register(payload) {
@@ -91,7 +97,9 @@ const useAuth = create((set, get) => ({
 
   async logout() {
     try { await request('/auth/logout', { method:'POST', token:get().token }) } catch {
-             set({ isAuthed: false, user: null, token: null })
+             set({ isAuthed: false, user: null, token: null });
+             clearAccessToken();
+             
     }
    
   },
