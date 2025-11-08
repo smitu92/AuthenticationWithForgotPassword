@@ -1,7 +1,7 @@
 // src/routes/Profile.jsx
 import { useEffect, useState } from 'react'
 import { api } from '../../libs/api'
-import { Button } from '../../components/Button'
+import { Button } from '../../components/shared/Button'
 import useAuth from '../../store/useAuth'
 import { useNavigate } from 'react-router-dom'
 // if you used my api wrapper:

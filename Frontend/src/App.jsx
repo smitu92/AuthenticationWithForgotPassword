@@ -1,43 +1,68 @@
-// src/App.jsx
-import { Routes, Route, Navigate } from "react-router-dom";
-import Login from "./pages/login.jsx";     // NOTE: match filename case
-import Register from "./pages/Register.jsx";
-import Forgot from "./pages/Forgot.jsx";
-import Verify from "./pages/Verify.jsx";
-import BVerify from "./pages/bverify.jsx";
-import Onboarding from "./pages/Onboarding.jsx";
-import Profile from "./pages/Profile/profile.jsx";
-import { useEffect } from "react";
-import { setAccessToken } from "./libs/api.js";
+// src/App.jsx (UPDATE - add testing route)
+import { useEffect } from 'react'
+import { Routes, Route, Navigate } from 'react-router-dom'
+import { authStore } from './stores'
+import { useAuth } from './hooks'
+
+// Components
+import { ToastProvider, ProtectedRoute } from './components/shared'
+
+// Pages
+import { LoginPage, RegisterPage, ForgotPage, VerifyEmailPage } from './pages/auth'
+import { TestingPage } from './pages/admin'
+import env from './config/env'
+
+// Temporary placeholders
+const DashboardPage = () => <div className="p-8">Dashboard (Coming Soon)</div>
+const ProfilePage = () => <div className="p-8">Profile (Coming Soon)</div>
+
 export default function App() {
+  // const { checkSession } = useAuth()
+  const { initialize } = authStore()
+
+  // Initialize on app load
   useEffect(() => {
-    console.log("hello");
-  (async () => {
-    const r = await fetch('http://localhost:2000/auth/refresh', {
-      method: 'POST',
-      credentials: 'include', // send refresh cookie
-    })
-    // console.log(await r.json())
-    if (r.ok) {
-      const { accessToken} = await r.json();
-      console.log(accessToken);
-      setAccessToken(accessToken)
-     
-    }
-  })()
-}, [])
+    initialize()
+    // checkSession()
+  }, [])
 
   return (
-    <Routes>
-      <Route path="/" element={<Navigate to="/login" replace />} />
-      <Route path="/login" element={<Login />} />
-      <Route path="/register" element={<Register />} />
-      <Route path="/forgot" element={<Forgot />} />
-      <Route path="/verify" element={<Verify />} />
-      <Route path="/auth/verify" element={<BVerify />} />
-      <Route path="/onboarding" element={<Onboarding />} />
-      <Route path="/profile" element={<Profile />} />
-      <Route path="*" element={<div className="p-6">Not Found</div>} />
-    </Routes>
-  );
+    <>
+      <ToastProvider />
+      <Routes>
+        {/* Auth Routes */}
+        <Route path="/auth/login" element={<LoginPage />} />
+        <Route path="/auth/register" element={<RegisterPage />} />
+        <Route path="/auth/forgot-password" element={<ForgotPage />} />
+        <Route path="/auth/verify-email" element={<VerifyEmailPage />} />
+
+        {/* Testing Route - Only in dev or with admin key */}
+        {(env.isDevelopment || env.testingEnabled) && (
+          <Route path="/admin/testing" element={<TestingPage />} />
+        )}
+
+        {/* Protected Routes */}
+        <Route
+          path="/dashboard"
+          element={
+            <ProtectedRoute>
+              <DashboardPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/profile"
+          element={
+            <ProtectedRoute>
+              <ProfilePage />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Redirects */}
+        <Route path="/" element={<Navigate to="/auth/login" replace />} />
+        <Route path="*" element={<Navigate to="/auth/login" replace />} />
+      </Routes>
+    </>
+  )
 }

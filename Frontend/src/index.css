@@ -1,3 +1,11 @@
 @import 'tailwindcss';
-@config '../tailwind.config.js'
 
+
+@import "tailwindcss";
+/* Retro tokens used by your tailwind.config colors */
+:root{
+  --bg:#F6F1E6; --panel:#FFF9EC; --ink:#2A2A2A; --subtle-ink:#6C6C6C;
+  --border:#E5DAC7; --shadow:rgba(32,21,0,.18);
+  --accent:#FFB84D; --accent-ink:#3B2A00; --mint:#2CCB6F; --sky:#4DA3FF;
+  --coral:#FF6B6B; --amber:#FFB020;
+}

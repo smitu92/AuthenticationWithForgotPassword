@@ -1,7 +1,7 @@
 // src/pages/Forgot.jsx
 import { useState } from 'react'
-import { Button } from '../components/Button'
-import { Input } from '../components/Input'
+import { Button } from '../components/shared/Button.jsx'
+import { Input } from '../components/shared/Input.jsx'
 import useAuth from '../store/useAuth.js'
 
 export default function Forgot(){

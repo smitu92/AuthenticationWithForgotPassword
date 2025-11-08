@@ -1,20 +1,20 @@
 import express from 'express';
 import cookieParser from 'cookie-parser';
 
-import authRouter from './Routes/auth/auth.js';
-import nodemailRouter from './Routes/auth/nodemail.js';
-import  user from './Routes/user/index.js';
-import Main from './DB/index.js';
+import authRouter from './src/routes/auth/auth.js';
+import nodemailRouter from './src/routes/auth/nodemail.js';
+import  user from './src/routes/user/index.js';
+import Main from './src/DB/index.js';
 import cors from 'cors';
 import passport from 'passport';
 import session from 'express-session';
 import dotenv from "dotenv";
-import Ologin from "./Routes/auth/login.js";
-import { gitHubAuthSetup } from './utils/Oauth.js';
-import Login from './Routes/Authservice/login.js'
-import token from './Routes/Authservice/token.js'
-import refresh from './Routes/Authservice/refresh.js'
-import authRegistration from './Routes/Authservice/Registration.js'
+import Ologin from "./src/routes/auth/login.js";
+import { gitHubAuthSetup } from './src/utils/Oauth.js';
+import Login from './src/routes/Authservice/login.js'
+import token from './src/routes/Authservice/token.js'
+import refresh from './src/routes/Authservice/refresh.js'
+import authRegistration from './src/routes/Authservice/Registration.js'
 const secreatKey = "smit89899adh";
 const app = express();
 
@@ -60,7 +60,7 @@ app.get("/", (req, res) => {
     res.send("hello this is authentication");
 })
 
-app.listen("2000", () => {
+app.listen("2005", () => {
     console.log("hello this works on 2000 ports");
 })
 
